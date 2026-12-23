@@ -1,0 +1,108 @@
+{
+ "files": 145,
+ "invoices": 375,
+ "pages": 190,
+ "workers": 2,
+ "extractor": "rules",
+ "field_accuracy_pct": {
+  "digital": {
+   "invoice_number": 100.0,
+   "invoice_date": 100.0,
+   "supplier_name": 100.0,
+   "customer_name": 100.0,
+   "currency": 100.0,
+   "subtotal": 100.0,
+   "tax": 100.0,
+   "total": 100.0
+  },
+  "poor": {
+   "invoice_number": 55.0,
+   "invoice_date": 70.0,
+   "supplier_name": 77.5,
+   "customer_name": 60.0,
+   "currency": 50.0,
+   "subtotal": 77.5,
+   "tax": 86.5,
+   "total": 82.5
+  },
+  "scan": {
+   "invoice_number": 80.0,
+   "invoice_date": 100.0,
+   "supplier_name": 100.0,
+   "customer_name": 100.0,
+   "currency": 95.0,
+   "subtotal": 100.0,
+   "tax": 100.0,
+   "total": 97.5
+  },
+  "spreadsheet": {
+   "invoice_number": 100.0,
+   "invoice_date": 100.0,
+   "supplier_name": 100.0,
+   "customer_name": 100.0,
+   "currency": 100.0,
+   "subtotal": 100.0,
+   "tax": 100.0,
+   "total": 100.0
+  }
+ },
+ "field_accuracy_overall_pct": {
+  "digital": 100.0,
+  "poor": 69.7,
+  "scan": 96.5,
+  "spreadsheet": 100.0,
+  "all": 96.4
+ },
+ "all_header_fields_correct_pct": {
+  "digital": 100.0,
+  "poor": 5.0,
+  "scan": 77.5,
+  "spreadsheet": 100.0
+ },
+ "line_items_pct": {
+  "digital": {
+   "recall": 100.0,
+   "precision": 100.0,
+   "description_ok": 100.0
+  },
+  "scan": {
+   "recall": 99.7,
+   "precision": 99.7,
+   "description_ok": 100.0
+  },
+  "poor": {
+   "recall": 66.8,
+   "precision": 76.9,
+   "description_ok": 91.5
+  },
+  "spreadsheet": {
+   "recall": 100.0,
+   "precision": 100.0,
+   "description_ok": 100.0
+  }
+ },
+ "invented_values": {
+  "digital": "0 of 7 absent fields",
+  "poor": "0 of 3 absent fields",
+  "scan": "0 of 6 absent fields"
+ },
+ "invoices_missed": 2,
+ "invoices_extra": 0,
+ "review_flagging": {
+  "wrong_records_flagged": "48 of 48",
+  "correct_records_passed_without_review": "309 of 325"
+ },
+ "document_status": {
+  "completed": 79,
+  "needs_review": 66
+ },
+ "document_success_rate_pct": 100.0,
+ "document_failure_rate_pct": 0.0,
+ "broken_files_failing_cleanly": null,
+ "time_s": {
+  "wall": 155.0,
+  "median_per_document": 31.94,
+  "p95_per_document": 127.16,
+  "pages_per_second": 1.23
+ }
+}

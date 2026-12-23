@@ -1,0 +1,10 @@
+{
+  "name": "docint-frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.jsx --bundle --minify --jsx=automatic --define:process.env.NODE_ENV='\"production\"' --outfile=dist/app.js && node -e \"const f=require('fs');f.copyFileSync('src/index.html','dist/index.html');f.copyFileSync('src/style.css','dist/style.css')\""
+  },
+  "dependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" },
+  "devDependencies": { "esbuild": "^0.25.0" }
+}

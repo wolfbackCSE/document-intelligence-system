@@ -1,0 +1,17 @@
+Invoice No,Invoice Date,Supplier Name,Customer Name,Currency,Description,Qty,Unit Price,Line Total,Subtotal,Tax,Invoice Total
+SI/2026/7368,2025-08-31,Evergreen Medical Ltd,Orchid Electronics Pvt Ltd,USD,Projector screen,2,519.72,1039.44,1191.36,59.57,1250.93
+SI/2026/7368,2025-08-31,Evergreen Medical Ltd,Orchid Electronics Pvt Ltd,USD,Coffee beans 1kg,1,151.92,151.92,1191.36,59.57,1250.93
+INV009874,2026-07-09,Harbor Textiles Co.,Pioneer Logistics Pvt Ltd,GBP,Projector screen,25,683.95,17098.75,36221.50,5433.22,41654.72
+INV009874,2026-07-09,Harbor Textiles Co.,Pioneer Logistics Pvt Ltd,GBP,Diesel fuel,2,837.75,1675.50,36221.50,5433.22,41654.72
+INV009874,2026-07-09,Harbor Textiles Co.,Pioneer Logistics Pvt Ltd,GBP,Coffee beans 1kg,2,721.63,1443.26,36221.50,5433.22,41654.72
+INV009874,2026-07-09,Harbor Textiles Co.,Pioneer Logistics Pvt Ltd,GBP,Network switch 24-port,1,507.99,507.99,36221.50,5433.22,41654.72
+INV009874,2026-07-09,Harbor Textiles Co.,Pioneer Logistics Pvt Ltd,GBP,Network switch 24-port,25,619.84,15496.00,36221.50,5433.22,41654.72
+INV005330,2025-02-21,Copper Consulting LLC,Pioneer Packaging Co.,GBP,Training workshop,10,871.28,8712.80,16305.66,2445.85,18751.51
+INV005330,2025-02-21,Copper Consulting LLC,Pioneer Packaging Co.,GBP,A4 copy paper 80gsm,10,36.70,367.00,16305.66,2445.85,18751.51
+INV005330,2025-02-21,Copper Consulting LLC,Pioneer Packaging Co.,GBP,Wireless mouse,5,769.33,3846.65,16305.66,2445.85,18751.51
+INV005330,2025-02-21,Copper Consulting LLC,Pioneer Packaging Co.,GBP,Pallet wrap film,3,537.32,1611.96,16305.66,2445.85,18751.51
+INV005330,2025-02-21,Copper Consulting LLC,Pioneer Packaging Co.,GBP,Safety helmet,25,70.69,1767.25,16305.66,2445.85,18751.51
+INV-06052,2025-06-08,Lotus Technologies Pvt Ltd,Lotus Furniture GmbH,BDT,Coffee beans 1kg,3,322.86,968.58,16421.83,3284.37,19706.20
+INV-06052,2025-06-08,Lotus Technologies Pvt Ltd,Lotus Furniture GmbH,BDT,Coffee beans 1kg,2,67.55,135.10,16421.83,3284.37,19706.20
+INV-06052,2025-06-08,Lotus Technologies Pvt Ltd,Lotus Furniture GmbH,BDT,Office chair ergonomic,25,598.78,14969.50,16421.83,3284.37,19706.20
+INV-06052,2025-06-08,Lotus Technologies Pvt Ltd,Lotus Furniture GmbH,BDT,Nitrile gloves box,5,69.73,348.65,16421.83,3284.37,19706.20

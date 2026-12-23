@@ -1,0 +1,54 @@
+{
+ "files": 1,
+ "invoices": 1000,
+ "pages": 1000,
+ "workers": 2,
+ "extractor": "rules",
+ "field_accuracy_pct": {
+  "scan": {
+   "invoice_number": 99.6,
+   "invoice_date": 100.0,
+   "supplier_name": 99.9,
+   "customer_name": 99.8,
+   "currency": 99.9,
+   "subtotal": 99.4,
+   "tax": 99.7,
+   "total": 99.6
+  }
+ },
+ "field_accuracy_overall_pct": {
+  "scan": 99.7,
+  "all": 99.7
+ },
+ "all_header_fields_correct_pct": {
+  "scan": 97.9
+ },
+ "line_items_pct": {
+  "scan": {
+   "recall": 99.0,
+   "precision": 99.7,
+   "description_ok": 99.9
+  }
+ },
+ "invented_values": {
+  "scan": "0 of 109 absent fields"
+ },
+ "invoices_missed": 0,
+ "invoices_extra": 0,
+ "review_flagging": {
+  "wrong_records_flagged": "33 of 38",
+  "correct_records_passed_without_review": "734 of 962"
+ },
+ "document_status": {
+  "needs_review": 1
+ },
+ "document_success_rate_pct": 100.0,
+ "document_failure_rate_pct": 0.0,
+ "broken_files_failing_cleanly": null,
+ "time_s": {
+  "wall": 411.3,
+  "median_per_document": 410.17,
+  "p95_per_document": 410.17,
+  "pages_per_second": 2.43
+ }
+}
