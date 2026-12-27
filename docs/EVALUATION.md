@@ -4,7 +4,9 @@ Measured on 23 December 2026 by running files through the real queue and worker 
 
 ## Read this first
 
-**All test documents are synthetic**, made by [`eval/make_dataset.py`](../eval/make_dataset.py). No public dataset could be downloaded where this was built. Real invoices vary more, so expect lower accuracy until the system is measured, and tuned, on real files. The evaluator accepts any folder with a `labels.json`.
+**All documents in this report are synthetic**, made by [`eval/make_dataset.py`](../eval/make_dataset.py). No public dataset could be downloaded where this was built. Real invoices vary more, so expect lower accuracy until the system is measured, and tuned, on real files. The evaluator accepts any folder with a `labels.json`.
+
+A first check on 11 real receipts confirms this: the total was right on 3 of 11 in the first run. See [REAL_RECEIPTS.md](REAL_RECEIPTS.md).
 
 - **dev** layouts were used while writing the rules.
 - **holdout** layouts have different wording, positions, date and number formats. The *first run* is the fairest number: nothing had been tuned on them. Three general faults it exposed were then fixed, and the *after fixes* column uses newly generated documents of the same layouts.

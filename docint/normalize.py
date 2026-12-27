@@ -12,7 +12,7 @@ SYMBOLS = {"€": ("EUR", True), "£": ("GBP", True), "₹": ("INR", True), "৳
            "¥": ("JPY", False), "$": ("USD", False)}
 PREFIXED_DOLLARS = {"US$": "USD", "A$": "AUD", "AU$": "AUD", "C$": "CAD", "CA$": "CAD", "HK$": "HKD",
                     "S$": "SGD", "NZ$": "NZD"}
-_CUR = re.compile(r"(?:\b(?:%s)\b|\bTk\.?|\bRs\.?|(?:US|AU|A|CA|C|HK|S|NZ)?\$|[€£₹৳₩฿₫₺¥])" % "|".join(CURRENCY_CODES))
+_CUR = re.compile(r"(?:\b(?:%s)\b|\bTk\.?|\bRs\.?|\bRM(?![A-Za-z])|(?:US|AU|A|CA|C|HK|S|NZ)?\$|[€£₹৳₩฿₫₺¥])" % "|".join(CURRENCY_CODES))
 
 
 def parse_number(value):
@@ -133,6 +133,8 @@ def find_currency(text):
     text = text or ""
     codes = re.findall(r"\b(%s)\b" % "|".join(CURRENCY_CODES), text)
     codes += [PREFIXED_DOLLARS[m] for m in re.findall(r"(?:US|AU|A|CA|C|HK|S|NZ)\$", text)]
+    if re.search(r"\bRM\s*\d|\(\s*RM\s*\)|\b(?:total|amount|price)\s+RM\b", text, re.I):
+        codes.append("MYR")                                  # Malaysian ringgit is printed as RM
     if codes:
         uniq = set(codes)
         if len(uniq) == 1:
@@ -141,6 +143,8 @@ def find_currency(text):
     if re.search(r"\bTk\.?\s*\d|\bTaka\b", text):
         return "BDT", True, "Tk"
     found = {ch for ch in text if ch in SYMBOLS}
+    if "$" in found and not re.search(r"\$\s?\d[\d,. ]*(?![\d/])|\(\s*\$\s*\)|\$\s*$", text, re.M):
+        found.discard("$")                                   # OCR reads 'SS21/39' as '$821/39'
     if len(found) == 1:
         ch = found.pop()
         return SYMBOLS[ch][0], SYMBOLS[ch][1], ch
@@ -155,7 +159,7 @@ def invoice_key(s):
     return k.translate(str.maketrans("OIL", "011")) or None
 
 
-_SUFFIX = r"\b(limited|ltd|llc|inc|incorporated|corp|corporation|gmbh|plc|pvt|private|co|company|sa|ag|bv|srl|llp|pty)\b"
+_SUFFIX = r"\b(limited|ltd|llc|inc|incorporated|corp|corporation|gmbh|plc|pvt|private|co|company|sa|ag|bv|srl|llp|pty|sdn|bhd|enterprise)\b"
 
 
 def name_key(s):

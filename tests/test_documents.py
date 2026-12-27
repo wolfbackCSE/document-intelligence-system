@@ -155,3 +155,103 @@ def test_split_ocr_invoice_number_is_uncertain():
     from docint.layout import Word, to_lines
     line = lambda conf: to_lines([Word(t, x, 0, x + 40, 10, conf) for t, x in (("Invoice", 0), ("No:", 45), ("INV-0005", 90), ("1", 134))])
     assert find_number(line(.95))["confidence"] <= .5
+
+
+@pytest.mark.parametrize("bill,ship", [("BILL TO", "SHIP T0"), ("BILL T0", "SHIP T0"), ("Bill To", "Ship To")])
+def test_label_misread_as_t0_is_not_a_customer(bill, ship):
+    """Found on a real invoice: the customer was reported as 'SHIP T0'."""
+    from docint.extract_rules import extract
+    from docint.layout import Word, to_lines
+    rows = [(0, bill, 0), (0, ship, 300), (0, "INVOICE DATE", 600), (0, "11/02/2019", 800), (20, "John Smith", 0), (20, "John Smith", 300), (20, "DUE DATE", 600), (20, "26/02/2019", 800)]
+    ws = []
+    for y, text, x in rows:
+        for t in text.split():
+            ws.append(Word(t, x, y, x + 8 * len(t), y + 10, .95))
+            x += 8 * len(t) + 5
+    f = extract(to_lines(ws))["fields"]
+    assert f["customer_name"]["value"] == "John Smith"
+    assert f["invoice_date"]["value"] == "2019-02-11" and not f["invoice_date"]["ambiguous"]
+
+
+def test_month_first_is_learned_from_the_due_date():
+    from docint.extract_rules import find_date
+    from docint.layout import Word, to_lines
+    ws = [Word("Date:", 0, 0, 40, 10), Word("03/04/2026", 45, 0, 110, 10), Word("Due", 0, 20, 25, 30), Word("04/25/2026", 45, 20, 110, 30)]
+    assert find_date(to_lines(ws))["value"] == "2026-03-04"
+
+
+def till(text):
+    """Receipt text as OCR lines: two spaces or more start a new cell."""
+    from docint.layout import Word, to_lines
+    ws = []
+    for i, row in enumerate(text.strip("\n").splitlines()):
+        x = 0
+        for part in __import__("re").split(r"(\s+)", row):
+            if part.strip():
+                ws.append(Word(part, x, i * 20, x + 8 * len(part), i * 20 + 10, .93))
+            x += 8 * len(part)
+    return to_lines(ws)
+
+
+def test_till_receipt():
+    """Shapes seen on real till receipts: a note above the letterhead, RM amounts, tender lines, a zero total."""
+    from docint.extract_rules import extract
+    f = extract(till("""
+lee wei han
+GREEN LEAF STATIONERY SDN. BHD.
+No.5, Jalan Mawar 7, Taman Contoh
+Cashier A   Receipt No : CS00012345
+Date: 25/12/2018
+TOTAL RM   9.00
+CASH   10.00
+CHANGE   1.00
+GST SUMMARY
+TOTAL   0.00
+"""))["fields"]
+    got = {k: v and v["value"] for k, v in f.items()}
+    assert got["supplier_name"] == "GREEN LEAF STATIONERY SDN. BHD."
+    assert (got["invoice_number"], got["invoice_date"], got["total"], got["currency"]) == ("CS00012345", "2018-12-25", "9.00", "MYR")
+
+
+def test_address_is_never_the_supplier():
+    from docint.extract_rules import find_letterhead
+    assert find_letterhead(till("No.1, Jalan Mawar 10/5, Bandar Baru"), None) is None
+
+
+def test_tender_lines_never_create_a_total():
+    from docint.extract_rules import extract
+    assert extract(till("Date: 25/12/2018\nCASH   10.00\nCHANGE   1.00"))["fields"]["total"] is None
+
+
+def test_net_total_is_the_subtotal_not_the_total():
+    from docint.extract_rules import extract
+    f = extract(till("Net total   100.00\nVAT   15.00\nGrand total   115.00"))["fields"]
+    assert (f["subtotal"]["value"], f["total"]["value"]) == ("100.00", "115.00")
+
+
+def fields_of(text):
+    from docint.extract_rules import extract
+    return {k: v and v["value"] for k, v in extract(till(text))["fields"].items()}
+
+
+def test_unlabelled_date_is_offered_but_needs_review():
+    from docint.extract_rules import find_date
+    d = find_date(till("Some Shop Sdn Bhd\nORD #60 -REG #2- 24/06/2018 22:43:04"))
+    assert d["value"] == "2018-06-24" and d["confidence"] < .6
+    assert find_date(till("24/06/2018\n25/06/2018")) is None          # two dates: no guess
+    assert find_date(till("Due 24/06/2018")) is None
+
+
+def test_total_confirmed_by_cash_and_change():
+    assert fields_of("Total Rounded   7.25\nEat-In Total   7.35\nCash Tendered   20.00\nChange   12.65")["total"] == "7.35"
+    assert fields_of("Net Amt :   36.00\nReceived   36.00\nChange :   0.00")["total"] == "36.00"
+    assert fields_of("Total Paid   20 20\nrand Total   14,20\nTotal (Incl GST, 0%)   14.18\nChange   6 00")["total"] == "14.20"
+
+
+def test_total_of_the_tax_table_is_ignored():
+    assert fields_of("TOTAL   11.60\nGST SUMMARY\nTotal :   10.94   0.66")["total"] == "11.60"
+
+
+def test_registration_numbers():
+    f = fields_of("MOONLIGHT CAKE HOUSE SDN BHD 862725-U\nGST <D NO: 001872379904\nNo.3, Jalan $821/39")
+    assert f["supplier_name"] == "MOONLIGHT CAKE HOUSE SDN BHD" and f["tax"] is None and f["currency"] is None

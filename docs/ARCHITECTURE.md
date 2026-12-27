@@ -1,11 +1,12 @@
 # Architecture
 
 ```mermaid
-flowchart LR
-  UI[React interface] -->|HTTPS, API key| API[REST API]
+flowchart TB
+  UI[React interface] -->|HTTP, API key| API[REST API]
   API -->|store file, enqueue| DB[(Database: documents, jobs, records, search index)]
   API --> FS[(File storage)]
   subgraph Workers[Worker processes, one per CPU core]
+    direction LR
     I[ingest: open, count pages, split] --> P[pages: 10 at a time, text layer or OCR]
     P --> F[finalize: split into invoices, extract, validate, index]
   end
@@ -28,7 +29,7 @@ Spreadsheets skip step 3. Registers (a row per invoice), item tables (a row per 
 
 | Decision | Reason | Trade-off |
 |---|---|---|
-| Rules first, LLM optional (`hybrid`) | Free, offline, about 60 digital pages per second, reproducible. The LLM is paid for only when the result is incomplete or inconsistent | Unusual layouts need the LLM |
+| Rules first, LLM optional (`hybrid`) | Free, offline, about 50 digital pages per second, reproducible. The LLM is paid for only when the result is incomplete or inconsistent | Unusual layouts need the LLM |
 | Grounding of LLM output | Any value not found in the document text is discarded and reported | A correct value that OCR misread is discarded too |
 | Null rather than guess | The brief forbids inventing values. Nothing is calculated to fill a gap | More fields for reviewers |
 | SQLite (WAL, FTS5) | Runs with no services to install; queue, data and index commit together | One machine, one writer at a time |

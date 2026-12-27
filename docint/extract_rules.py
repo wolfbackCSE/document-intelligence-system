@@ -20,6 +20,8 @@ LABELS = {
         (L(rf"^(?:tax\s+|sales\s+|commercial\s+)?(?:invoice|inv|bill|receipt|facture|rechnung)\s*[.\-]?\s*(?:{NO})\s*[:.#]*"), .97),
         (L(rf"^(?:document|doc|reference|ref|voucher|serial)\s*[.\-]?\s*(?:{NO})?\s*[:.#]+"), .75),
         (L(r"^(?:tax\s+)?(?:invoice|receipt|bill)\s*[:#]\s*"), .9),
+        (L(rf"^(?:cash\s+)?(?:bill|slip|trans(?:action)?|trx|trn)\s*[.\-]?\s*(?:{NO})\s*[:.#]*"), .8),
+        (L(r"^.{1,45}?\b(?:invoice|receipt|bill|inv|document|doc)\s*\.?\s*(?:no|number|#)\s*[:.#]+\s*"), .75),   # label further along a till line
         (L(r"^(?:tax\s+)?(?:invoice|receipt)\s+(?=[A-Z]{0,5}[-/]?\d)"), .8),
     ],
     "invoice_date": [
@@ -48,8 +50,8 @@ LABELS = {
     "total": [
         (L(r"^(?:grand\s*total|total\s+(?:amount\s+)?(?:due|payable)|(?:invoice|bill)\s+(?:total|amount)|amount\s+(?:due|payable)|net\s+payable|"
            r"total\s+(?:incl\w*\.?|including)(?:\s+(?:of\s+)?(?:tax|vat|gst))?)"), .97),
-        (L(r"^total\s+amount\b"), .93),
-        (L(r"^(?:total|totals|gesamt|gesamtbetrag)(?!\s*(?:items?|qty|quantity|pages?|tax|vat|gst|discount|hours|units|weight|savings|paid|before|excl\w*|without|net))\b"), .9),
+        (L(r"^(?:total\s+amount\b|(?:total\s+rounded|rounded\s+total|nett\s+total|total\s+after\s+rounding|total\s+sales?)\b)"), .93),
+        (L(r"^(?:total|totals|gesamt|gesamtbetrag)(?!\s*(?:items?|qty|quantity|pages?|tax|vat|gst|discount|hours|units|weight|savings?|saved|paid|before|excl\w*|without|net))\b"), .9),
         (L(r"^balance(?:\s+(?:due|payable))?\b"), .8),
     ],
 }
@@ -72,6 +74,7 @@ COL = {name: key for key, names in COLUMNS.items() for name in names.split(",")}
 
 
 def is_label(text):
+    text = re.sub(r"\b([Tt])0\b", r"\1o", text)              # OCR reads 'SHIP TO' as 'SHIP T0'
     return bool(OTHER_LABEL.match(text) or TITLE.match(text) or any(rx.match(text) for rs in LABELS.values() for rx, _ in rs))
 
 
@@ -142,19 +145,51 @@ def find_number(lines):
         c = conf * (.5 + .5 * cell.words[0].conf)
         if cell.words[0].conf < 1 and re.search(r"[OoIl]\d|\d[OoIl]|[A-Za-z][01](?!\d)", tok):
             c = min(c, .55)                                  # OCR cannot tell O/0 and I/1 apart here: ask a person
-        if cell.words[0].conf < 1 and len(toks) > 1 and tok[-1].isdigit() and re.fullmatch(r"\d{1,3}", toks[1]):
+        if cell.words[0].conf < 1 and len(toks) > 1 and tok[-1].isdigit() and re.fullmatch(r"\d+", toks[1]):
             c = min(c, .5)                                   # 'INV-0005 1': OCR may have split the number
         out.append(val(tok, c, ln, ln.text))
     return max(out, key=lambda v: v["confidence"], default=None)
 
 
+def day_order(lines):
+    """True (day first), False (month first) or None, judged from the unambiguous numeric dates on the same
+    document: a due date of 26/02/2019 shows how 11/02/2019 must be read."""
+    seen = set()
+    for m in re.finditer(r"(?<![\d/.-])(\d{1,2})([-/.])(\d{1,2})\2(?:\d{4}|\d{2})(?![\d/.-])", "\n".join(l.text for l in lines)):
+        a, b = int(m[1]), int(m[3])
+        if 12 < a <= 31 and 1 <= b <= 12:
+            seen.add(True)
+        elif 12 < b <= 31 and 1 <= a <= 12:
+            seen.add(False)
+    return seen.pop() if len(seen) == 1 else None
+
+
 def find_date(lines):
-    out = []
+    out, order = [], day_order(lines)
     for conf, ln, cell, pos in candidates(lines, "invoice_date"):
-        iso, amb = parse_date(cell.text, settings.day_first)
+        iso, amb = parse_date(cell.text, settings.day_first if order is None else order)
+        amb = amb and order is None
         if iso:
             out.append(val(iso, conf * (.5 + .5 * cell.conf) - (.25 if amb else 0), ln, ln.text, ambiguous=amb))
-    return max(out, key=lambda v: v["confidence"], default=None)
+    return max(out, key=lambda v: v["confidence"], default=None) or lone_date(lines, order)
+
+
+NOT_ISSUE = L(r"\b(?:due|deliver\w*|expir\w*|valid|ship\w*|order|period|best\s+before|return)\b")
+
+
+def lone_date(lines, order):
+    """Tills often print the date without a label. If the document has exactly one date, it is offered with a
+    confidence below the review threshold, so a person always confirms it."""
+    found = {}
+    for ln in lines:
+        if not NOT_ISSUE.search(ln.text):
+            iso, amb = parse_date(ln.text, settings.day_first if order is None else order)
+            if iso:
+                found.setdefault(iso, (ln, amb and order is None))
+    if len(found) != 1:
+        return None
+    iso, (ln, amb) = found.popitem()
+    return val(iso, .55, ln, ln.text, ambiguous=amb, method="only_date_on_document")
 
 
 NAME_STOP = L(r"\s+(?:invoice|date|due|phone|tel|e-?mail|vat|gst|tax|address|page)\b.*$|\s{2,}.*$")
@@ -167,11 +202,12 @@ def plausible_name(s):
 
 
 def tidy_name(s):
+    s = re.sub(r"\s*\(?\b\d{5,12}\s?-\s?[A-Z]\)?\s*$", "", s)    # company registration number: '862725-U'
     s = NAME_STOP.sub("", s).strip(" :;,|-_*'\"‘’“”")
     return re.sub(r"^(?:m/s\.?|messrs\.?)\s+", "", s, flags=re.I)
 
 
-ADDRESS = L(r"^\d+[\s,]|\b(?:street|st\.|road|rd\.?|avenue|ave|suite|floor|lane|drive|blvd|p\.?o\.? box|house|zip)\b|\b\d{4,6}\b|^\(?\+?\d")
+ADDRESS = L(r"^\d+[\s,]|\b(?:street|st\.|road|rd\.?|avenue|ave|suite|floor|lane|drive|blvd|p\.?o\.? box|house|zip|jalan|jln|taman|lorong|lot|persiaran|kampung)\b|^no\.?\s*\d|\b\d{4,6}\b|^\(?\+?\d")
 
 
 def find_name(lines, field):
@@ -188,6 +224,9 @@ def find_name(lines, field):
 
 
 
+LEGAL = L(r"\b(?:sdn|bhd|ltd|limited|inc|llc|gmbh|corp|plc|pvt|llp)\b")
+
+
 def find_letterhead(lines, customer):
     """No 'From:' label: the supplier is the first name-like text at the top of page one."""
     first = [ln for ln in lines if ln.page == lines[0].page][:9]
@@ -199,12 +238,16 @@ def find_letterhead(lines, customer):
             break
         for c in ln.cells:
             name = tidy_name(re.sub(r"\s+(?:tax\s+)?(?:invoice|receipt)$", "", c.text, flags=re.I))
-            if not plausible_name(name) or ADDRESS.search(name) or (customer and name == customer["value"]):
+            if not plausible_name(name) or (ADDRESS.search(name) and not LEGAL.search(name)) or (customer and name == customer["value"]):
                 continue
             if any(rx.match(c.text) for rs in LABELS.values() for rx, _ in rs) or re.search(r":\s*\S", c.text):
                 continue
+            if c.conf < 1 and not re.search(r"[A-Za-z]{4}", name):
+                continue                                     # handwriting and logos come out of OCR as short fragments
             size = max(w.y1 - w.y0 for w in c.words) / body
             score = .72 - .04 * rank + min(.12, .1 * max(0, size - 1))
+            # A legal suffix settles it. A lower-case line is more likely a cashier or a note than a printed letterhead.
+            score += .22 if re.search(r"\b(sdn|bhd|s/b|enterprise|trading)\b", name, re.I) else -.25 if name == name.lower() else 0
             score += .08 if re.search(r"\b(ltd|limited|inc|llc|gmbh|corp|co|plc|pvt|company|llp|srl|bv|ag)\b\.?", name, re.I) else 0
             v = val(name, min(score, .85) * (.5 + .5 * c.conf), ln, ln.text, method="letterhead")
             if best is None or v["confidence"] > best["confidence"]:
@@ -219,21 +262,54 @@ def numbers_in(text):
     text = re.sub(r"\(?\s*@?\s*\d+(?:[.,]\d+)?\s*%\s*\)?", " ", text)
     text = re.sub(r"(?<=\d)\s?([.,])\s?(?=\d{2,3}(?:\D|$))", r"\1", text)
     text = re.sub(r"(?<![\d.,])(\d{1,3}) (?=\d{3},\d{2}(?!\d))", r"\1", text)      # 37 424,56
-    text = re.sub(r"(?:US|AU|A|CA|C|HK|S|NZ)?\$|[€£₹৳₩฿₫₺¥]|\b(?:%s|Tk\.?|Rs\.?)(?=\s*\d)" % "|".join(CURRENCY_CODES), " ", text)
+    text = re.sub(r"(?:US|AU|A|CA|C|HK|S|NZ)?\$|[€£₹৳₩฿₫₺¥]|\b(?:%s|Tk\.?|Rs\.?|RM)(?=\s*\d)" % "|".join(CURRENCY_CODES), " ", text)
     out = []
     for m in NUM_RE.finditer(text):
         s = m.group()
         before, after = text[:m.end() - len(s.lstrip())], text[m.end():]
         s = s.strip()
+        if after.startswith("/") or before.endswith("/"):
+            continue                                         # part of a date, an address or an id
         if re.match(r"[A-Za-z]", after) or re.search(r"[A-Za-z]$", before) or re.search(r"(?:[A-Za-z]+\d|\d+[A-Za-z])[A-Za-z\d]*[.,]?\s$", before) \
                 or re.search(r"[A-Za-z§][.,]$", before) or (re.search(r"\d[.,]\d{3}\s$", before) and re.fullmatch(r"\d\d", s)):
             continue
         if s.startswith("(") != s.endswith(")"):
             s = s.strip("()")
+        if re.fullmatch(r"0\d{5,}|\d{9,}", s):
+            continue                                         # a registration number, not an amount
         n = parse_number(s)
         if n is not None:
             out.append((n, bool(re.search(r"[.,]\d{2}\)?-?$", s))))
     return out
+
+
+TENDER = L(r"^\W*(?:total\s+paid|paid\s*by|paid|cash|tendered|received|amount\s+(?:paid|received|tendered)|change)\b")
+TAX_TABLE = L(r"^\W*(?:(?:gst|tax|vat|sst)\s+(?:summary|analysis|code)|_?tax\s*code)\b")
+
+
+def cash_minus_change(lines):
+    """What was paid according to the tender lines. Only used to choose between printed totals, never as a value."""
+    got = {}
+    for ln in lines:
+        m = TENDER.match(ln.text)
+        # '20 20' for 20.20 is safe to accept here, because the result only selects among printed totals
+        nums = numbers_in(re.sub(r"(?<=\d) (?=\d\d\W*$)", ".", ln.text)) if m else []
+        if nums:
+            got["change" if re.match(r"\W*change", ln.text, re.I) else "cash"] = abs(nums[-1][0])
+    return got["cash"] - got["change"] if len(got) == 2 else None
+
+
+def total_from_tender(lines):
+    """A total that is printed on or next to a total line and equals cash minus change: two independent readings."""
+    due = cash_minus_change(lines)
+    if not due or due <= 0:
+        return None
+    word = L(r"\b(?:total|nett?\s+am(?:oun)?t|amount\s+due)\b")
+    for i, ln in enumerate(lines):
+        near = word.search(ln.text) or (i and re.fullmatch(r"\W*(?:grand\s+)?total\W*", lines[i - 1].text, re.I))
+        if near and not TENDER.match(ln.text) and not TAX_TABLE.match(ln.text) and any(n == due for n, _ in numbers_in(ln.text)):
+            return val(money(due), .9 * (.4 + .6 * min(w.conf for w in ln.words if any(ch.isdigit() for ch in w.text))), ln, ln.text, method="matches_cash_minus_change")
+    return None
 
 
 def find_money(lines, field, start=0):
@@ -279,6 +355,9 @@ def find_money(lines, field, start=0):
             v["confidence"] = min(r[1]["confidence"] for r in rows)
             return v
         return rows[0][1]
+    if field == "total" and len({n for n, _, _ in out}) > 1:
+        table = next((i for i, ln in enumerate(lines) if TAX_TABLE.match(ln.text)), len(lines))
+        out = [r for r in out if r[0] != 0 and r[2] < table] or [r for r in out if r[0] != 0] or out   # not the tax table's own total
     top = max(v["confidence"] for _, v, _ in out)
     return [v for _, v, _ in out if v["confidence"] >= top - .03][-1]
 
@@ -440,7 +519,13 @@ def repair_labels(lines):
     """'Bilt To' -> 'Bill To'. Only labels read by OCR are touched, never values."""
     for ln in lines:
         for cell in ln.cells:
-            if cell.conf >= 1 or is_label(cell.text):
+            if cell.conf >= 1:
+                continue
+            for a, b in zip(cell.words, cell.words[1:]):
+                if b.text.rstrip(":").upper() == "T0" and a.text.lower() in ("bill", "billed", "ship", "shipped", "sold", "invoice", "invoiced", "deliver"):
+                    b.text = b.text.replace("0", "O" if b.text[0] == "T" and a.text.isupper() else "o")
+            cell.text = " ".join(w.text for w in cell.words)
+            if is_label(cell.text):
                 continue
             for i in range(len(cell.words)):
                 if i and _norm(cell.words[i - 1].text) in COL:
@@ -493,6 +578,9 @@ def extract(lines):
     f["supplier_name"] = find_name(lines, "supplier_name") or find_letterhead(lines, f["customer_name"])
     for k in MONEY_FIELDS:
         f[k] = find_money(lines, k, end if items else 0) or (find_money(lines, k) if items and k == "total" else None)
+    paid = total_from_tender(lines)
+    if paid and (f["total"] is None or f["total"]["value"] != paid["value"]):
+        f["total"] = paid
     # currency: labelled first, then the whole document
     text = "\n".join(l.text for l in lines)
     m = re.search(r"\bcurrency\s*[:\-]?\s*([A-Z]{3})\b", text, re.I)
